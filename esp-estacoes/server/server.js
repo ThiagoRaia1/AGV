@@ -1,27 +1,124 @@
 
 const WebSocket = require("ws");
 const readline = require("readline");
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
 
 // =====================================================
 // CONFIGURAÇÕES
 // =====================================================
 
 const PORT = 3000;
+const HTTP_PORT = 8080;
+
+const publicPath = path.join(__dirname, "../public");
+
+const httpServer = http.createServer((req, res) => {
+    const filePath = path.join(publicPath, "index.html");
+
+    fs.readFile(filePath, (error, content) => {
+        if (error) {
+            res.writeHead(500);
+            res.end("Erro ao carregar o painel.");
+            return;
+        }
+
+        res.writeHead(200, {
+            "Content-Type": "text/html; charset=utf-8"
+        });
+
+        res.end(content);
+    });
+});
+
+httpServer.listen(HTTP_PORT, "0.0.0.0", () => {
+    console.log(`[OK] Painel web: http://localhost:${HTTP_PORT}`);
+});
 
 const server = new WebSocket.Server({
     host: "0.0.0.0",
     port: PORT,
 });
 
-// Conexões dos ESP32
+// =====================================================
+// CONEXÕES
+// =====================================================
+
 let esp32AGV = null;
 let esp32LEDs = null;
 
-// Controle da rota
-let rotaAtual = [];
+const paineis = new Set();
 
-// Última estação informada pelo AGV
+// =====================================================
+// ESTADO DO SISTEMA
+// =====================================================
+
+let rotaAtual = [];
 let ultimaEstacao = null;
+let paradasRealizadas = 0;
+
+let trajetoFinalizado = false;
+
+const logs = [];
+
+function obterEstado() {
+    return {
+        agvConectado:
+            !!esp32AGV &&
+            esp32AGV.readyState === WebSocket.OPEN,
+
+        ledsConectados:
+            !!esp32LEDs &&
+            esp32LEDs.readyState === WebSocket.OPEN,
+
+        rota: rotaAtual,
+        estacaoAtual: ultimaEstacao,
+        paradasRealizadas,
+        trajetoFinalizado
+    };
+}
+
+// =====================================================
+// COMUNICAÇÃO COM O PAINEL
+// =====================================================
+
+function enviarPainel(tipo, dados = {}) {
+    const mensagem = JSON.stringify({
+        tipo,
+        ...dados
+    });
+
+    paineis.forEach((painel) => {
+        if (painel.readyState === WebSocket.OPEN) {
+            painel.send(mensagem);
+        }
+    });
+}
+
+function atualizarPainel() {
+    enviarPainel("ESTADO", {
+        estado: obterEstado()
+    });
+}
+
+function registrarLog(tipo, mensagem) {
+    const log = {
+        tipo,
+        mensagem,
+        horario: new Date().toLocaleTimeString("pt-BR")
+    };
+
+    logs.push(log);
+
+    if (logs.length > 100) {
+        logs.shift();
+    }
+
+    enviarPainel("LOG", { log });
+
+    console.log(`[${tipo}] ${mensagem}`);
+}
 
 // =====================================================
 // INICIALIZAÇÃO
@@ -32,8 +129,8 @@ console.log("SERVIDOR AGV");
 console.log("================================");
 
 server.on("listening", () => {
-    console.log(`[OK] Servidor iniciado na porta ${PORT}`);
-    console.log("[AGUARDANDO] Conexoes dos ESP32...");
+    console.log(`[OK] WebSocket iniciado na porta ${PORT}`);
+    console.log("[AGUARDANDO] Conexoes dos dispositivos...");
 });
 
 server.on("error", (error) => {
@@ -45,14 +142,13 @@ server.on("error", (error) => {
 // =====================================================
 
 function enviarRota() {
-
     if (!esp32AGV || esp32AGV.readyState !== WebSocket.OPEN) {
-        console.log("[AGUARDANDO] AGV nao conectado. Rota armazenada.");
+        registrarLog("AVISO", "AGV nao conectado. Rota armazenada.");
         return;
     }
 
     if (rotaAtual.length === 0) {
-        console.log("[ERRO] Nenhuma rota definida.");
+        registrarLog("ERRO", "Nenhuma rota definida.");
         return;
     }
 
@@ -60,31 +156,29 @@ function enviarRota() {
 
     esp32AGV.send(mensagem);
 
-    console.log("--------------------------------");
-    console.log("[ENVIO AGV]", mensagem);
+    registrarLog("ENVIO AGV", mensagem);
 }
 
 // =====================================================
-// ENCAMINHAR ESTAÇÃO PARA O ESP32 DOS LEDs
+// ENVIO DA ESTAÇÃO PARA OS LEDs
 // =====================================================
 
 function enviarEstacaoParaLEDs(estacao) {
-
     const mensagem = `ESTACAO:${estacao}`;
 
-    // Guarda a última estação para atualizar os LEDs
-    // caso o ESP32 dos LEDs reconecte.
     ultimaEstacao = estacao;
 
     if (!esp32LEDs || esp32LEDs.readyState !== WebSocket.OPEN) {
-        console.log("[AGUARDANDO] ESP32 dos LEDs nao conectado.");
-        console.log("[ARMAZENADO]", mensagem);
+        registrarLog("AVISO", "ESP8266 dos LEDs não conectado.");
+        atualizarPainel();
         return;
     }
 
     esp32LEDs.send(mensagem);
 
-    console.log("[ENVIO LEDs]", mensagem);
+    registrarLog("ENVIO LEDs", mensagem);
+
+    atualizarPainel();
 }
 
 // =====================================================
@@ -92,7 +186,6 @@ function enviarEstacaoParaLEDs(estacao) {
 // =====================================================
 
 function definirRota(estacoes) {
-
     const valida =
         Array.isArray(estacoes) &&
         estacoes.length > 0 &&
@@ -102,78 +195,112 @@ function definirRota(estacoes) {
                 Number.isInteger(estacao) &&
                 estacao >= 1 &&
                 estacao <= 3 &&
-                (index === 0 || estacao > estacoes[index - 1])
+                (index === 0 ||
+                    estacao > estacoes[index - 1])
             );
         });
 
     if (!valida) {
-        console.log("[ERRO] Rota invalida!");
-        console.log("Utilize numeros de 1 a 3 em ordem crescente.");
-        return;
+        registrarLog("ERRO", "Rota invalida. Utilize 1, 2 e 3 em ordem crescente.");
+        return false;
     }
 
     rotaAtual = [...estacoes];
 
-    // Uma nova rota ainda não possui estação atual.
     ultimaEstacao = null;
+    paradasRealizadas = 0;
+    trajetoFinalizado = false;
 
-    console.log("--------------------------------");
-    console.log("[OK] Nova rota definida:", rotaAtual);
+    registrarLog(
+        "SISTEMA",
+        `Nova rota definida: ${rotaAtual.join(", ")}`
+    );
 
     enviarRota();
-
-    // Apaga os LEDs enquanto o AGV ainda não informou
-    // qual será a próxima estação.
     enviarEstacaoParaLEDs(0);
+
+    atualizarPainel();
+
+    return true;
 }
 
 // =====================================================
-// IDENTIFICAÇÃO E COMUNICAÇÃO DOS ESP32
+// IDENTIFICAÇÃO DOS DISPOSITIVOS
 // =====================================================
 
 server.on("connection", (socket) => {
-
-    console.log("--------------------------------");
-    console.log("[CONEXAO] Novo dispositivo conectado.");
+    registrarLog("CONEXÃO", "Novo dispositivo conectado.");
 
     socket.on("message", (message) => {
-
         const mensagem = message.toString();
 
-        console.log("[RECEBIDO]", mensagem);
-
         // ---------------------------------------------
-        // IDENTIFICAÇÃO DO AGV
+        // PAINEL WEB
         // ---------------------------------------------
 
-        if (mensagem === "ESP32_CONECTADO") {
+        if (mensagem === "PAINEL_CONECTADO") {
+            paineis.add(socket);
 
-            esp32AGV = socket;
+            registrarLog("SISTEMA", "Painel web conectado.");
 
-            console.log("[OK] ESP32 AGV identificado!");
+            socket.send(JSON.stringify({
+                tipo: "INICIALIZACAO",
+                estado: obterEstado(),
+                logs
+            }));
 
-            if (rotaAtual.length > 0) {
-                enviarRota();
+            return;
+        }
+
+        if (paineis.has(socket)) {
+            if (mensagem.startsWith("DEFINIR_ROTA:")) {
+                const valores = mensagem
+                    .replace("DEFINIR_ROTA:", "")
+                    .split(",")
+                    .map(item => item.trim())
+                    .map(item => /^\d+$/.test(item)
+                        ? Number(item)
+                        : NaN
+                    );
+
+                definirRota(valores);
+                return;
             }
 
             return;
         }
 
         // ---------------------------------------------
-        // IDENTIFICAÇÃO DO ESP32 DOS LEDs
+        // IDENTIFICAÇÃO DO AGV
+        // ---------------------------------------------
+
+        if (mensagem === "ESP32_CONECTADO") {
+            esp32AGV = socket;
+
+            registrarLog("SISTEMA", "ESP32 AGV identificado!");
+
+            if (rotaAtual.length > 0) {
+                enviarRota();
+            }
+
+            atualizarPainel();
+            return;
+        }
+
+        // ---------------------------------------------
+        // IDENTIFICAÇÃO DOS LEDs
         // ---------------------------------------------
 
         if (mensagem === "LED_ESP32_CONECTADO") {
-
             esp32LEDs = socket;
 
-            console.log("[OK] ESP32 dos LEDs identificado!");
+            registrarLog("SISTEMA", "ESP32 dos LEDs identificado!");
 
-            // Recupera a última estação informada pelo AGV.
             if (ultimaEstacao !== null) {
                 enviarEstacaoParaLEDs(ultimaEstacao);
             }
 
+            atualizarPainel();
             return;
         }
 
@@ -184,68 +311,60 @@ server.on("connection", (socket) => {
         if (socket === esp32AGV) {
 
             if (mensagem === "ROTA_RECEBIDA") {
-
-                console.log("[OK] AGV confirmou o recebimento da rota!");
-                console.log("[AGUARDANDO] Inicio e execucao do trajeto.");
-
+                registrarLog("AGV", "AGV confirmou o recebimento da rota.");
+                atualizarPainel();
                 return;
             }
 
             if (mensagem === "ROTA_FINALIZADA") {
+                trajetoFinalizado = true;
+                paradasRealizadas = rotaAtual.length;
 
-                console.log("[OK] AGV finalizou o trajeto!");
+                registrarLog("SUCESSO", "AGV finalizou o trajeto!");
 
-                // Estoque: apaga todos os LEDs.
                 enviarEstacaoParaLEDs(0);
-
+                atualizarPainel();
                 return;
             }
 
             if (mensagem.startsWith("PARADA_REALIZADA:")) {
+                paradasRealizadas = Math.min(
+                    paradasRealizadas + 1,
+                    rotaAtual.length
+                );
 
-                console.log("[OK] Parada confirmada pelo AGV:", mensagem);
+                registrarLog("AGV", `Parada realizada: ${mensagem}`);
 
+                atualizarPainel();
                 return;
             }
-
-            // -----------------------------------------
-            // PRÓXIMA ESTAÇÃO
-            // -----------------------------------------
 
             const matchEstacao = mensagem.match(/^ESTACAO:([0-3])$/);
 
             if (matchEstacao) {
-
                 const estacao = Number(matchEstacao[1]);
 
-                console.log("[AGV] Proxima estacao:", estacao);
+                registrarLog("AGV", `Estacao atual: ${estacao}`);
 
                 enviarEstacaoParaLEDs(estacao);
-
+                atualizarPainel();
                 return;
             }
 
-            console.log("[AVISO] Mensagem desconhecida do AGV.");
-
+            registrarLog("AVISO", `Mensagem desconhecida do AGV: ${mensagem}`);
             return;
         }
 
         // ---------------------------------------------
-        // MENSAGENS DO ESP32 DOS LEDs
+        // MENSAGENS DOS LEDs
         // ---------------------------------------------
 
         if (socket === esp32LEDs) {
-
-            console.log("[LEDs]", mensagem);
-
+            registrarLog("LEDs", mensagem);
             return;
         }
 
-        // ---------------------------------------------
-        // DISPOSITIVO NÃO IDENTIFICADO
-        // ---------------------------------------------
-
-        console.log("[AVISO] Dispositivo ainda nao identificado.");
+        registrarLog("AVISO", "Dispositivo ainda nao identificado.");
     });
 
     // =================================================
@@ -253,23 +372,26 @@ server.on("connection", (socket) => {
     // =================================================
 
     socket.on("close", () => {
-
-        console.log("--------------------------------");
-        console.log("[AVISO] Dispositivo desconectado.");
+        if (paineis.has(socket)) {
+            paineis.delete(socket);
+            registrarLog("SISTEMA", "Painel web desconectado.");
+        }
 
         if (esp32AGV === socket) {
             esp32AGV = null;
-            console.log("[AVISO] AGV desconectado!");
+            registrarLog("AVISO", "AGV desconectado!");
         }
 
         if (esp32LEDs === socket) {
             esp32LEDs = null;
-            console.log("[AVISO] ESP32 dos LEDs desconectado!");
+            registrarLog("AVISO", "ESP32 dos LEDs desconectado!");
         }
+
+        atualizarPainel();
     });
 
     socket.on("error", (error) => {
-        console.log("[ERRO] WebSocket:", error.message);
+        registrarLog("ERRO", `WebSocket: ${error.message}`);
     });
 });
 
@@ -288,13 +410,11 @@ console.log("Exemplo: 1,3");
 console.log("--------------------------------");
 
 function solicitarRota() {
-
     terminal.question("Nova rota: ", (resposta) => {
-
         const estacoes = resposta
             .split(",")
-            .map((item) => item.trim())
-            .map((item) => /^\d+$/.test(item) ? Number(item) : NaN);
+            .map(item => item.trim())
+            .map(item => /^\d+$/.test(item) ? Number(item) : NaN);
 
         definirRota(estacoes);
 

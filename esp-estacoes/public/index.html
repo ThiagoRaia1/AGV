@@ -1,0 +1,761 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>AGV | Monitoramento</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #0b1120;
+            color: #e2e8f0;
+            min-height: 100vh;
+        }
+
+        header {
+            background: #111c30;
+            border-bottom: 1px solid #25334a;
+            padding: 22px 5%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .logo h1 {
+            font-size: 21px;
+            letter-spacing: 1px;
+        }
+
+        .logo span {
+            color: #64748b;
+            font-size: 12px;
+        }
+
+        .connection {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+        }
+
+        .indicator {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: #ef4444;
+        }
+
+        .indicator.online {
+            background: #22c55e;
+            box-shadow: 0 0 10px #22c55e80;
+        }
+
+        main {
+            max-width: 1250px;
+            margin: auto;
+            padding: 30px 5%;
+        }
+
+        .section-title {
+            font-size: 16px;
+            margin-bottom: 16px;
+        }
+
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        .card {
+            background: #111c30;
+            border: 1px solid #25334a;
+            border-radius: 12px;
+            padding: 20px;
+        }
+
+        .card-label {
+            color: #94a3b8;
+            font-size: 13px;
+            margin-bottom: 15px;
+        }
+
+        .card-value {
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 25px;
+        }
+
+        .panel {
+            background: #111c30;
+            border: 1px solid #25334a;
+            border-radius: 12px;
+            padding: 22px;
+            min-width: 0;
+        }
+
+        .panel h2 {
+            font-size: 16px;
+            margin-bottom: 20px;
+        }
+
+        .stations {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+        }
+
+        .station {
+            background: #1a2940;
+            border: 1px solid #334155;
+            border-radius: 10px;
+            padding: 20px 8px;
+            text-align: center;
+            transition: .2s;
+        }
+
+        .station-number {
+            font-size: 25px;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+
+        .station-name {
+            font-size: 12px;
+            color: #94a3b8;
+        }
+
+        .station.active {
+            background: #713f12;
+            border-color: #f59e0b;
+        }
+
+        .station.active .station-name {
+            color: #fcd34d;
+        }
+
+        .station.done {
+            background: #14532d;
+            border-color: #22c55e;
+        }
+
+        .station.done .station-name {
+            color: #86efac;
+        }
+
+        .route {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            min-height: 60px;
+            align-items: center;
+        }
+
+        .route-item {
+            background: #1e3a5f;
+            border: 1px solid #3b82f6;
+            border-radius: 8px;
+            padding: 12px 17px;
+            font-weight: bold;
+        }
+
+        .route-item.done {
+            background: #14532d;
+            border-color: #22c55e;
+        }
+
+        .route-item.current {
+            background: #713f12;
+            border-color: #f59e0b;
+        }
+
+        .route-empty {
+            color: #64748b;
+            font-size: 13px;
+        }
+
+        .progress-info {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            font-size: 13px;
+            color: #94a3b8;
+            margin: 20px 0 10px;
+        }
+
+        .progress-bar {
+            background: #25334a;
+            height: 8px;
+            border-radius: 20px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            background: #22c55e;
+            width: 0%;
+            height: 100%;
+            transition: width .3s;
+        }
+
+        .form {
+            display: flex;
+            gap: 10px;
+        }
+
+        input {
+            flex: 1;
+            min-width: 0;
+            background: #0b1120;
+            color: white;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 13px;
+            outline: none;
+        }
+
+        input:focus {
+            border-color: #3b82f6;
+        }
+
+        button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            padding: 12px 18px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        button:hover {
+            background: #1d4ed8;
+        }
+
+        button:disabled {
+            opacity: .5;
+            cursor: not-allowed;
+        }
+
+        .logs {
+            background: #080e19;
+            border: 1px solid #25334a;
+            border-radius: 9px;
+            height: 260px;
+            overflow-y: auto;
+            padding: 15px;
+            font-family: Consolas, monospace;
+            font-size: 12px;
+        }
+
+        .log {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 11px;
+            line-height: 1.5;
+            overflow-wrap: anywhere;
+        }
+
+        .log-time {
+            color: #64748b;
+            flex-shrink: 0;
+        }
+
+        .log-message {
+            color: #cbd5e1;
+        }
+
+        .log.success .log-message {
+            color: #4ade80;
+        }
+
+        .log.error .log-message {
+            color: #f87171;
+        }
+
+        .log.warning .log-message {
+            color: #fbbf24;
+        }
+
+        .footer {
+            text-align: center;
+            padding: 25px;
+            color: #64748b;
+            font-size: 12px;
+        }
+
+        @media (max-width: 750px) {
+            .cards {
+                grid-template-columns: 1fr;
+            }
+
+            .grid {
+                grid-template-columns: 1fr;
+            }
+
+            header {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+            .form {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <div class="logo">
+        <h1>AGV <span>MONITORAMENTO</span></h1>
+        <span>Sistema de controle e abastecimento</span>
+    </div>
+
+    <div class="connection">
+        <div class="indicator" id="painelIndicator"></div>
+        <span id="painelStatus">Conectando ao servidor...</span>
+    </div>
+</header>
+
+<main>
+
+    <!-- CONEXÕES -->
+
+    <h2 class="section-title">Dispositivos conectados</h2>
+
+    <div class="cards">
+
+        <div class="card">
+            <div class="card-label">AGV - ESP32</div>
+            <div class="status">
+                <div class="indicator" id="agvIndicator"></div>
+                <div class="card-value" id="agvStatus">Desconectado</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-label">ESP8266 - ESTAÇÕES</div>
+            <div class="status">
+                <div class="indicator" id="ledIndicator"></div>
+                <div class="card-value" id="ledStatus">Desconectado</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-label">TRAJETO</div>
+            <div class="card-value" id="trajetoStatus">Aguardando rota</div>
+        </div>
+
+    </div>
+
+    <div class="grid">
+
+        <!-- ESTAÇÕES -->
+
+        <section class="panel">
+            <h2>Monitoramento das estações</h2>
+
+            <div class="stations">
+
+                <div class="station" id="station1">
+                    <div class="station-number">01</div>
+                    <div class="station-name">Estação 1</div>
+                </div>
+
+                <div class="station" id="station2">
+                    <div class="station-number">02</div>
+                    <div class="station-name">Estação 2</div>
+                </div>
+
+                <div class="station" id="station3">
+                    <div class="station-number">03</div>
+                    <div class="station-name">Estação 3</div>
+                </div>
+
+            </div>
+
+            <p style="color:#94a3b8;font-size:12px;margin-top:18px">
+                Estação atual: <strong id="currentStation">Nenhuma</strong>
+            </p>
+        </section>
+
+        <!-- ROTA -->
+
+        <section class="panel">
+            <h2>Rota atual</h2>
+
+            <div class="route" id="route">
+                <span class="route-empty">Nenhuma rota definida.</span>
+            </div>
+
+            <div class="progress-info">
+                <span>Progresso do trajeto</span>
+                <strong id="progressText">0 / 0</strong>
+            </div>
+
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+        </section>
+
+    </div>
+
+    <!-- DEFINIR ROTA -->
+
+    <section class="panel" style="margin-bottom:25px">
+        <h2>Definir nova rota</h2>
+
+        <form class="form" id="routeForm">
+            <input
+                type="text"
+                id="routeInput"
+                placeholder="Exemplo: 1,3"
+                autocomplete="off"
+            >
+
+            <button type="submit" id="routeButton">
+                Enviar rota
+            </button>
+        </form>
+
+        <p style="color:#64748b;font-size:12px;margin-top:12px">
+            Informe as estações de 1 a 3 em ordem crescente.
+        </p>
+    </section>
+
+    <!-- LOGS -->
+
+    <section class="panel">
+        <h2>Logs do sistema</h2>
+
+        <div class="logs" id="logs">
+            <div style="color:#64748b">
+                Aguardando eventos do servidor...
+            </div>
+        </div>
+    </section>
+
+</main>
+
+<div class="footer">
+    AGV | Sistema de monitoramento em tempo real
+</div>
+
+<script>
+
+    // =================================================
+    // CONEXÃO WEBSOCKET
+    // =================================================
+
+    const ws = new WebSocket(
+        `ws://${location.hostname}:3000`
+    );
+
+    let estadoAtual = null;
+
+    ws.onopen = () => {
+        ws.send("PAINEL_CONECTADO");
+
+        atualizarIndicador(
+            "painelIndicator",
+            "painelStatus",
+            true,
+            "Painel conectado"
+        );
+    };
+
+    ws.onclose = () => {
+        atualizarIndicador(
+            "painelIndicator",
+            "painelStatus",
+            false,
+            "Servidor desconectado"
+        );
+    };
+
+    ws.onerror = () => {
+        adicionarLog({
+            tipo: "ERRO",
+            mensagem: "Falha na comunicação com o servidor.",
+            horario: new Date().toLocaleTimeString("pt-BR")
+        });
+    };
+
+    ws.onmessage = (event) => {
+        const dados = JSON.parse(event.data);
+
+        switch (dados.tipo) {
+
+            case "INICIALIZACAO":
+
+                atualizarEstado(dados.estado);
+
+                document.getElementById("logs").innerHTML = "";
+
+                dados.logs.forEach(adicionarLog);
+
+                break;
+
+            case "ESTADO":
+
+                atualizarEstado(dados.estado);
+
+                break;
+
+            case "LOG":
+
+                adicionarLog(dados.log);
+
+                break;
+        }
+    };
+
+    // =================================================
+    // INDICADORES
+    // =================================================
+
+    function atualizarIndicador(
+        indicadorId,
+        textoId,
+        conectado,
+        texto
+    ) {
+        document.getElementById(indicadorId)
+            .classList.toggle("online", conectado);
+
+        document.getElementById(textoId).textContent = texto;
+    }
+
+    // =================================================
+    // ATUALIZAR ESTADO DO SISTEMA
+    // =================================================
+
+    function atualizarEstado(estado) {
+
+        estadoAtual = estado;
+
+        atualizarIndicador(
+            "agvIndicator",
+            "agvStatus",
+            estado.agvConectado,
+            estado.agvConectado ? "Conectado" : "Desconectado"
+        );
+
+        atualizarIndicador(
+            "ledIndicator",
+            "ledStatus",
+            estado.ledsConectados,
+            estado.ledsConectados ? "Conectado" : "Desconectado"
+        );
+
+        const estacao = estado.estacaoAtual;
+
+        document.getElementById("currentStation").textContent =
+            estacao === null || estacao === 0
+                ? "Nenhuma"
+                : `Estação ${estacao}`;
+
+        // ESTAÇÕES
+
+        for (let i = 1; i <= 3; i++) {
+
+            const elemento = document.getElementById(`station${i}`);
+
+            elemento.classList.remove("active", "done");
+
+            const indice = estado.rota.indexOf(i);
+
+            if (indice !== -1 && indice < estado.paradasRealizadas) {
+                elemento.classList.add("done");
+            }
+
+            if (estacao === i && !estado.trajetoFinalizado) {
+                elemento.classList.add("active");
+            }
+        }
+
+        // ROTA
+
+        const route = document.getElementById("route");
+
+        route.innerHTML = "";
+
+        if (estado.rota.length === 0) {
+
+            route.innerHTML =
+                '<span class="route-empty">Nenhuma rota definida.</span>';
+
+        } else {
+
+            estado.rota.forEach((estacao, index) => {
+
+                const item = document.createElement("div");
+
+                item.className = "route-item";
+                item.textContent = `Estação ${estacao}`;
+
+                if (index < estado.paradasRealizadas) {
+                    item.classList.add("done");
+                }
+
+                if (
+                    estacao === estado.estacaoAtual &&
+                    !estado.trajetoFinalizado
+                ) {
+                    item.classList.add("current");
+                }
+
+                route.appendChild(item);
+            });
+        }
+
+        // PROGRESSO
+
+        const total = estado.rota.length;
+
+        const realizadas = estado.paradasRealizadas;
+
+        const porcentagem = total > 0
+            ? (realizadas / total) * 100
+            : 0;
+
+        document.getElementById("progressText").textContent =
+            `${realizadas} / ${total}`;
+
+        document.getElementById("progressFill").style.width =
+            `${porcentagem}%`;
+
+        // STATUS DO TRAJETO
+
+        let status = "Aguardando rota";
+
+        if (total > 0 && estado.trajetoFinalizado) {
+            status = "Finalizado";
+        } else if (total > 0 && estado.paradasRealizadas > 0) {
+            status = "Em andamento";
+        } else if (total > 0) {
+            status = "Rota definida";
+        }
+
+        document.getElementById("trajetoStatus").textContent = status;
+    }
+
+    // =================================================
+    // DEFINIR ROTA
+    // =================================================
+
+    document.getElementById("routeForm")
+        .addEventListener("submit", (event) => {
+
+            event.preventDefault();
+
+            const input = document.getElementById("routeInput");
+
+            const rota = input.value.trim();
+
+            if (!rota) {
+                alert("Informe uma rota.");
+                return;
+            }
+
+            if (ws.readyState !== WebSocket.OPEN) {
+                alert("Servidor desconectado.");
+                return;
+            }
+
+            const estacoes = rota.split(",").map(item => item.trim());
+
+            const valida =
+                estacoes.length >= 1 &&
+                estacoes.length <= 3 &&
+                estacoes.every(item => /^[1-3]$/.test(item)) &&
+                estacoes.every((item, index) =>
+                    index === 0 ||
+                    Number(item) > Number(estacoes[index - 1])
+                );
+
+            if (!valida) {
+                alert("Rota inválida. Utilize números de 1 a 3 em ordem crescente. Exemplo: 1,3");
+                return;
+            }
+
+            ws.send(`DEFINIR_ROTA:${rota}`);
+
+            input.value = "";
+        });
+
+    // =================================================
+    // LOGS EM TEMPO REAL
+    // =================================================
+
+    function adicionarLog(log) {
+
+        const container = document.getElementById("logs");
+
+        const elemento = document.createElement("div");
+
+        elemento.className = "log";
+
+        const tipo = log.tipo.toUpperCase();
+
+        if (tipo.includes("ERRO")) {
+            elemento.classList.add("error");
+        } else if (
+            tipo.includes("AVISO")
+        ) {
+            elemento.classList.add("warning");
+        } else if (
+            tipo.includes("SUCESSO")
+        ) {
+            elemento.classList.add("success");
+        }
+
+        const horario = document.createElement("span");
+        horario.className = "log-time";
+        horario.textContent = `[${log.horario}]`;
+
+        const mensagem = document.createElement("span");
+        mensagem.className = "log-message";
+        mensagem.textContent = `[${tipo}] ${log.mensagem}`;
+
+        elemento.appendChild(horario);
+        elemento.appendChild(mensagem);
+
+        container.appendChild(elemento);
+
+        while (container.children.length > 100) {
+            container.removeChild(container.firstChild);
+        }
+
+        container.scrollTop = container.scrollHeight;
+    }
+
+</script>
+
+</body>
+</html>
